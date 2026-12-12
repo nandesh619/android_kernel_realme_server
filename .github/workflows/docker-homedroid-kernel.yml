@@ -70,7 +70,7 @@ jobs:
       - name: Verify build outputs
         run: |
           test -s out/arch/arm64/boot/Image
-          find out/arch/arm64/boot -maxdepth 2 -type f -printf '%p %s bytes\\n' | sort
+          find out/arch/arm64/boot -maxdepth 2 -type f | sort
           mkdir -p package
           cp out/arch/arm64/boot/Image package/
           [ ! -s out/arch/arm64/boot/Image.gz ] || cp out/arch/arm64/boot/Image.gz package/
@@ -80,11 +80,12 @@ jobs:
           cp out/.config package/final.config
           cp out/vmlinux package/ 2>/dev/null || true
           if [ -d out/arch/arm64/boot/dts ]; then
-            find out/arch/arm64/boot/dts -type f \\( -name '*.dtb' -o -name '*.dtbo' \\) -exec cp --parents {} package/ \\; 2>/dev/null || true
+            find out/arch/arm64/boot/dts -type f -name '*.dtb' -exec cp --parents {} package/ \\; 2>/dev/null || true
+            find out/arch/arm64/boot/dts -type f -name '*.dtbo' -exec cp --parents {} package/ \\; 2>/dev/null || true
           fi
           find package -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > package/SHA256SUMS
           echo '--- Package contents ---'
-          find package -type f -printf '%P %s bytes\\n' | sort
+          find package -type f | sort
 
       - name: Upload build artifacts (not flashable)
         uses: actions/upload-artifact@v4

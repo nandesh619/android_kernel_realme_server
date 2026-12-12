@@ -1,0 +1,91 @@
+name: RMP6768 Docker-Homedroid Kernel
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - docker-homedroid
+    paths:
+      - '.github/workflows/docker-homedroid-kernel.yml'
+      - 'scripts/docker-homedroid-config.sh'
+      - 'arch/arm64/configs/RMP6768_defconfig'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout ArrowOS kernel source
+        uses: actions/checkout@v4
+        with:
+          ref: docker-homedroid
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex git libelf-dev \
+            libssl-dev lz4 python3 rsync unzip zip
+          sudo apt-get clean
+          df -h
+
+      - name: Fetch the toolchains used by the repository build script
+        run: |
+          git clone --depth=1 https://github.com/ArrowOS-Devices/android_prebuilts_clang_host_linux-x86_clang-r437112 clang
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 los-4.9-64
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 los-4.9-32
+          clang/bin/clang --version
+          los-4.9-64/bin/aarch64-linux-android-gcc --version
+
+      - name: Generate base configuration
+        run: |
+          make O=out ARCH=arm64 RMP6768_defconfig
+          bash scripts/docker-homedroid-config.sh out/.config
+          make O=out ARCH=arm64 olddefconfig
+          cp out/.config out/docker-homedroid.config
+          echo '--- Enabled container-related options ---'
+          grep -E '^(CONFIG_(NAMESPACES|UTS_NS|IPC_NS|PID_NS|NET_NS|MOUNT_NS|CGROUPS|CGROUP_PIDS|CGROUP_DEVICE|CGROUP_CPUACCT|CGROUP_SCHED|CGROUP_FREEZER|CPUSETS|MEMCG|BLK_CGROUP|BLK_DEV_THROTTLING|OVERLAY_FS|EXT4_FS|FUSE_FS|SECCOMP|SECCOMP_FILTER|VETH|BRIDGE|NETFILTER|NF_NAT|IP_NF_IPTABLES|IP_NF_NAT)=|# CONFIG_(USER_NS|CGROUP_NS) is not set)' out/.config || true
+
+      - name: Compile kernel
+        env:
+          ARCH: arm64
+          KBUILD_BUILD_HOST: github-actions
+          KBUILD_BUILD_USER: kernel-builder
+        run: |
+          export PATH="${PWD}/clang/bin:${PWD}/los-4.9-32/bin:${PWD}/los-4.9-64/bin:${PATH}"
+          make -j"$(nproc)" O=out \
+            ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE="${PWD}/los-4.9-64/bin/aarch64-linux-android-" \
+            CROSS_COMPILE_ARM32="${PWD}/los-4.9-32/bin/arm-linux-androideabi-" \
+            LLVM=1 LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm \
+            STRIP=llvm-strip OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump \
+            CONFIG_NO_ERROR_ON_MISMATCH=y
+
+      - name: Verify build outputs
+        run: |
+          test -s out/arch/arm64/boot/Image
+          find out/arch/arm64/boot -maxdepth 2 -type f -printf '%p %s bytes\\n' | sort
+          mkdir -p package
+          cp out/arch/arm64/boot/Image package/
+          [ ! -s out/arch/arm64/boot/Image.gz ] || cp out/arch/arm64/boot/Image.gz package/
+          [ ! -s out/arch/arm64/boot/Image.gz-dtb ] || cp out/arch/arm64/boot/Image.gz-dtb package/
+          [ ! -s out/System.map ] || cp out/System.map package/
+          cp out/docker-homedroid.config package/
+          cp out/.config package/final.config
+          cp out/vmlinux package/ 2>/dev/null || true
+          find out/arch/arm64/boot/dts -type f \\( -name '*.dtb' -o -name '*.dtbo' \\) -exec cp --parents {} package/ \\; 2>/dev/null || true
+          sha256sum package/* > package/SHA256SUMS
+
+      - name: Upload build artifacts (not flashable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: RMP6768-Docker-Homedroid-kernel-${{ github.sha }}
+          path: package/
+          if-no-files-found: error
+          retention-days: 14

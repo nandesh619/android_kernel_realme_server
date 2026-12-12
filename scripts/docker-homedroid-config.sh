@@ -9,14 +9,12 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
   echo "Missing config: $CONFIG_FILE" >&2
   exit 1
 fi
-
 if [[ ! -x scripts/config ]]; then
   echo "Kernel scripts/config helper is missing" >&2
   exit 1
 fi
 
-# Enable container-related options only. Keep device-specific settings from
-# RMP6768_defconfig. Do not enable USER_NS or disable SELinux.
+# Container support for rootful Docker and Linux user-namespace support.
 enable=(
   CONFIG_NAMESPACES
   CONFIG_UTS_NS
@@ -24,6 +22,8 @@ enable=(
   CONFIG_PID_NS
   CONFIG_NET_NS
   CONFIG_MOUNT_NS
+  CONFIG_USER_NS
+  CONFIG_CGROUP_NS
   CONFIG_CGROUPS
   CONFIG_CGROUP_PIDS
   CONFIG_CGROUP_DEVICE
@@ -54,8 +54,17 @@ for option in "${enable[@]}"; do
   scripts/config --file "$CONFIG_FILE" --enable "$option" || true
 done
 
-# Rootful Docker does not require user namespaces. Leave this disabled until
-# a separate rootless-container requirement is validated on this Android ROM.
-scripts/config --file "$CONFIG_FILE" --disable CONFIG_USER_NS || true
+# Android ROMs rely on SELinux policy. Keep kernel SELinux support enabled;
+# disabling it can break boot/security assumptions and is not needed to fix
+# Docker's cgroup/pivot_root errors.
+scripts/config --file "$CONFIG_FILE" --enable CONFIG_SECURITY || true
+scripts/config --file "$CONFIG_FILE" --enable CONFIG_SECURITY_SELINUX || true
 
-echo "Applied Docker/Homedroid config fragment to $CONFIG_FILE"
+# Server workload profile:
+# Retain the MediaTek EAS/schedutil and thermal/power management defaults.
+# The performance governor remains compiled in for controlled runtime testing,
+# but is not forced as the default (sustained max clocks can overheat the tablet).
+scripts/config --file "$CONFIG_FILE" --enable CONFIG_CPU_FREQ_GOV_PERFORMANCE || true
+scripts/config --file "$CONFIG_FILE" --enable CONFIG_CPU_FREQ_GOV_SCHEDUTIL || true
+
+echo "Applied Docker/Homedroid + user namespace + sustained-server config fragment"

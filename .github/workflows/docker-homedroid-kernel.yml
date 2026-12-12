@@ -81,8 +81,6 @@ jobs:
           cp out/vmlinux package/ 2>/dev/null || true
           if [ -d out/arch/arm64/boot/dts ]; then
             cp -R out/arch/arm64/boot/dts package/
-          find out/arch/arm64/boot/dts -type f -name '*.dtb' -exec cp --parents {} package/ \\; 2>/dev/null || true
-            find out/arch/arm64/boot/dts -type f -name '*.dtbo' -exec cp --parents {} package/ \\; 2>/dev/null || true
           fi
           find package -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > package/SHA256SUMS
           echo '--- Package contents ---'

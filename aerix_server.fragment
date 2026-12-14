@@ -1,0 +1,23 @@
+# Conservative AERIX additions for Realme Pad RMP6768 / Android 13.
+# Preserve stock CPU frequencies, thermal controls, scheduler, PREEMPT, ZRAM and HZ=300.
+
+CONFIG_DETECT_HUNG_TASK=y
+CONFIG_DEFAULT_HUNG_TASK_TIMEOUT=180
+# CONFIG_BOOTPARAM_HUNG_TASK_PANIC is not set
+
+# BBR available; Cubic remains default.
+CONFIG_TCP_CONG_BBR=y
+CONFIG_DEFAULT_CUBIC=y
+CONFIG_NET_SCH_FQ=y
+CONFIG_NET_SCH_FQ_CODEL=y
+
+# Additional USB Ethernet options; Kconfig resolves dependencies.
+CONFIG_USB_LAN78XX=y
+CONFIG_USB_NET_DM9601=y
+CONFIG_USB_NET_MCS7830=y
+CONFIG_USB_NET_CDC_EEM=y
+CONFIG_USB_NET_RNDIS_HOST=y
+
+# Reduce debug bookkeeping without changing CPU scheduling policy.
+# CONFIG_SCHEDSTATS is not set
+# CONFIG_CGROUP_DEBUG is not set

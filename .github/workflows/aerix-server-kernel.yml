@@ -1,0 +1,88 @@
+name: AERIX Balanced Server Kernel
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [aerix-balanced]
+    paths:
+      - '.github/workflows/aerix-server-kernel.yml'
+      - 'aerix_server.fragment'
+      - 'arch/arm64/configs/RMP6768_defconfig'
+      - 'build.config.RMP6768'
+      - 'Makefile'
+      - 'arch/**'
+      - 'drivers/**'
+      - 'kernel/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bc bison build-essential flex git libelf-dev libssl-dev lz4 python3 rsync
+      - name: Fetch toolchains
+        run: |
+          mkdir -p prebuilts-master/clang/host/linux-x86 prebuilts-master/gcc/linux-x86/aarch64 prebuilts-master/gcc/linux-x86/arm
+          git clone --depth=1 https://github.com/halogenOS/android_prebuilts_clang_host_linux-x86_clang-r487747c prebuilts-master/clang/host/linux-x86/clang-r487747
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 prebuilts-master/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 prebuilts-master/gcc/linux-x86/arm/arm-linux-androideabi-4.9
+      - name: Generate and merge config
+        run: |
+          make O=out ARCH=arm64 RMP6768_defconfig
+          make O=out ARCH=arm64 olddefconfig
+          cp out/.config out/arrowos-baseline.config
+          KCONFIG_CONFIG=out/.config ARCH=arm64 scripts/kconfig/merge_config.sh -m -O out out/.config aerix_server.fragment
+          make O=out ARCH=arm64 olddefconfig
+      - name: Verify conservative settings
+        run: |
+          set -eu
+          grep -qx 'CONFIG_HZ=300' out/.config
+          grep -qx 'CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y' out/.config
+          grep -qx 'CONFIG_TCP_CONG_BBR=y' out/.config
+          grep -qx 'CONFIG_DEFAULT_CUBIC=y' out/.config
+          grep -qx 'CONFIG_DETECT_HUNG_TASK=y' out/.config
+          ! grep -q '^CONFIG_BOOTPARAM_HUNG_TASK_PANIC=y' out/.config
+          grep -qx 'CONFIG_USB_RTL8152=y' out/.config
+          grep -qx 'CONFIG_USB_NET_AX88179_178A=y' out/.config
+          diff <(grep -E '^(CONFIG_|# CONFIG_)' out/arrowos-baseline.config | sort) <(grep -E '^(CONFIG_|# CONFIG_)' out/.config | sort) > out/config-changes.diff || true
+          cat out/config-changes.diff
+      - name: Compile kernel
+        env:
+          ARCH: arm64
+          KBUILD_BUILD_HOST: aerix-ci
+          KBUILD_BUILD_USER: server
+        run: |
+          export PATH="${PWD}/prebuilts-master/clang/host/linux-x86/clang-r487747/bin:${PWD}/prebuilts-master/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin:${PWD}/prebuilts-master/gcc/linux-x86/arm/arm-linux-androideabi-4.9/bin:${PATH}"
+          export LD_LIBRARY_PATH="${PWD}/prebuilts-master/clang/host/linux-x86/clang-r487747/lib64:${LD_LIBRARY_PATH}"
+          make -j"$(nproc)" O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-android-4.9- CROSS_COMPILE_ARM32=arm-linux-androideabi-4.9- LLVM=1 LLVM_IAS=1 LD=ld.lld
+      - name: Package non-flashable outputs
+        run: |
+          set -eu
+          test -s out/arch/arm64/boot/Image
+          mkdir -p package/dts
+          cp out/arch/arm64/boot/Image package/
+          [ ! -s out/arch/arm64/boot/Image.gz ] || cp out/arch/arm64/boot/Image.gz package/
+          [ ! -s out/arch/arm64/boot/Image.gz-dtb ] || cp out/arch/arm64/boot/Image.gz-dtb package/
+          cp out/.config package/final.config
+          cp out/arrowos-baseline.config package/arrowos-baseline.config
+          cp out/config-changes.diff package/
+          cp out/System.map package/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/mediatek/mt6768.dtb package/dts/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/mediatek/oppo8786*.dtb package/dts/ 2>/dev/null || true
+          (cd package && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AERIX-Balanced-Server-${{ github.sha }}
+          path: package/
+          if-no-files-found: error
+          retention-days: 30

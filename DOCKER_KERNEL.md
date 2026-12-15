@@ -9,7 +9,9 @@ first-stage kernel configuration for rootful Docker on the Realme Pad
 - Keep the `aerix-balanced` branch unchanged as the known-good fallback.
 - Preserve the existing Android device configuration and Balanced server fragment.
 - Target rootful Docker first; `CONFIG_USER_NS` intentionally remains disabled.
-- Keep kernel SELinux support enabled. Enforcing remains the expected default.
+- This source tree exposes mount namespaces through `CONFIG_NAMESPACES`; it
+  does not have separate `MOUNT_NS` or `CGROUP_NS` config symbols.
+- Keep kernel SELinux support enabled and default-on.
 - Do not weaken SELinux, disable thermal protection, alter voltage/frequency
   tables, force a performance governor, change ZRAM, or change HZ/scheduler policy.
 - Keep the output diagnostic and non-flashable until boot image packaging and
@@ -26,6 +28,17 @@ seccomp, networking/NAT, or SELinux options are missing from the final config.
 This matters because Kconfig may silently resolve requested fragment options
 to disabled when dependencies are unmet.
 
+## SELinux mode support
+
+The kernel keeps `CONFIG_SECURITY_SELINUX=y`. Runtime permissive mode remains
+a userspace operation (for example, `setenforce 0`) and should only be used
+for controlled diagnosis. The fragment enables the kernel's SELinux boot
+parameter with a default value of 1, so SELinux remains enabled unless an
+explicit boot-time `selinux=0` override is supplied. The dangerous
+`CONFIG_SECURITY_SELINUX_DISABLE` runtime-disable feature remains disabled.
+A dashboard must distinguish runtime Permissive from boot-time Disabled and
+must not silently change either state.
+
 ## Important Linux 4.14 runtime constraints
 
 A successful kernel build is not proof that Docker will run on Android.
@@ -40,13 +53,6 @@ The on-device test must separately validate:
 
 The first runtime target is rootful Docker with cgroup v1. Do not assume cgroup
 v2, rootless Docker, or modern eBPF device filtering is available.
-
-## SELinux
-
-The kernel retains `CONFIG_SECURITY_SELINUX=y`. Permissive mode may be used
-temporarily for controlled diagnosis only if the device policy permits it;
-the default test should remain enforcing. Fully disabling SELinux is not a
-normal Docker workaround and is not part of this kernel fragment.
 
 ## Build artifact safety
 

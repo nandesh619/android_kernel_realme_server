@@ -1,32 +1,33 @@
-# AERIX Balanced Server additions — Realme Pad RMP6768
+# AERIX Docker Server Kernel — Realme Pad RMP6768
 
-This is the single active AERIX kernel development branch. The untouched upstream reference remains `arrow-13.1`.
+This development branch is based on the known-working `aerix-balanced`
+kernel and adds a first-stage kernel configuration for rootful Docker on the
+Realme Pad RMP2102 / RMP6768 (MediaTek MT6768), Android 13 and Linux 4.14.311.
 
-## CPU policy
+- Stable baseline: `aerix-balanced` (keep unchanged as the recovery baseline).
+- Docker development: `aerix-docker`.
+- Upstream reference: `arrow-13.1`.
 
-CPU unlocking is not required. AERIX does not unlock hidden cores, overclock, undervolt, alter voltage tables, force a performance governor, or disable thermal throttling. Stock CPU frequency tables, thermal protections, schedutil, PREEMPT, scheduler policy and the 300 Hz tick remain intact.
+## Build and validation
 
-## Kernel fragment
+The GitHub Actions workflow is
+`.github/workflows/aerix-docker-kernel.yml`. It starts from
+`RMP6768_defconfig`, merges the Balanced and Docker config fragments, runs
+`olddefconfig`, verifies the final config, and compiles the kernel.
 
-The fragment makes BBR available while retaining Cubic as default, enables hung-task detection without panic/reboot, adds optional USB Ethernet drivers, and disables selected debug bookkeeping. It does not change ZRAM, HZ, CPU frequencies, voltage, thermal limits or scheduler policy.
+See [DOCKER_KERNEL.md](DOCKER_KERNEL.md) for the requirements, Linux 4.14
+runtime constraints, SELinux behavior, and device testing plan.
 
-## Magisk service helper
+## Safety
 
-Install only after reviewing and testing on the device:
-
-```sh
-adb push service.d/aerix-server.sh /data/local/tmp/
-adb shell su -c "mkdir -p /data/adb/service.d && cp /data/local/tmp/aerix-server.sh /data/adb/service.d/ && chmod 755 /data/adb/service.d/aerix-server.sh"
-```
-
-Optional overrides: `/data/adb/aerix/server.conf`. The script monitors configured service ports and logs memory availability. It does not reconfigure ZRAM, change CPU policy, alter OOM scores, hold a permanent wakelock, change global phantom-process limits, or disable USB autosuspend globally.
-
-Log: `/data/local/tmp/aerix-server.log`.
-
-## Build
-
-`.github/workflows/aerix-server-kernel.yml` runs on `aerix-balanced`. Its artifact contains kernel build outputs only and is **not a flashable boot image**.
-
-## Still required
-
-Confirm firmware revision, boot image/ramdisk, boot header, DTB/DTBO and AVB/vbmeta requirements. Test with a recovery path and retain the known-good boot image.
+- Rootful Docker is the initial target; `CONFIG_USER_NS` remains disabled.
+- SELinux kernel support stays enabled and defaults to enabled. Runtime
+  permissive mode is a diagnostic option; boot-time disabling requires an
+  explicit boot parameter and reboot.
+- Balanced CPU scheduling, schedutil default, HZ=300, thermal protections,
+  voltage tables and ZRAM are preserved.
+- The workflow uploads raw diagnostic outputs only. The artifact is **not**
+  an AnyKernel package, boot image, recovery ZIP, or installer.
+- Do not flash the artifact. Verify the installed ROM/firmware, boot image and
+  ramdisk layout, boot header, DTB/DTBO, vendor modules, AVB/vbmeta and a
+  tested recovery path first. Keep the known-good Balanced boot image.

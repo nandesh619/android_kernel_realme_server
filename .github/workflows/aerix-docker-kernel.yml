@@ -106,3 +106,5 @@ jobs:
           path: package/
           if-no-files-found: error
           retention-days: 30
+
+# Trigger a fresh AERIX Docker kernel validation build.

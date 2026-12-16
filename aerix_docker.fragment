@@ -40,7 +40,7 @@ CONFIG_DEVTMPFS=y
 CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
 
-# Bridge networking, veth, conntrack, IPv4 NAT and nftables framework
+# Bridge networking, veth, conntrack, IPv4 NAT and iptables compatibility
 CONFIG_VETH=y
 CONFIG_BRIDGE=y
 CONFIG_BRIDGE_NETFILTER=y
@@ -57,7 +57,16 @@ CONFIG_IP_NF_IPTABLES=y
 CONFIG_IP_NF_FILTER=y
 CONFIG_IP_NF_NAT=y
 CONFIG_IP_NF_TARGET_MASQUERADE=y
+
+# Optional nftables IPv4 family and expressions for modern firewall tooling.
+# Docker may still use the existing iptables backend; this is compatibility coverage.
 CONFIG_NF_TABLES=y
+CONFIG_NF_TABLES_IPV4=y
+CONFIG_NFT_META=y
+CONFIG_NFT_CT=y
+CONFIG_NFT_NAT=y
+CONFIG_NFT_MASQ=y
+CONFIG_NFT_MASQ_IPV4=y
 
 # Preserve Android's SELinux framework and enforcing default.
 CONFIG_SECURITY=y

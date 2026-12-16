@@ -8,12 +8,13 @@ first-stage kernel configuration for rootful Docker on the Realme Pad
 
 - Keep the `aerix-balanced` branch unchanged as the known-good fallback.
 - Preserve the existing Android device configuration and Balanced server fragment.
-- Target rootful Docker first; `CONFIG_USER_NS` intentionally remains disabled.
+- Target rootful Docker first; user namespaces are enabled for capability and future testing, but rootless Docker is not a current target.
 - This source tree exposes mount namespaces through `CONFIG_NAMESPACES`; it
   does not have separate `MOUNT_NS` or `CGROUP_NS` config symbols.
 - Keep kernel SELinux support enabled and default-on.
 - Do not weaken SELinux, disable thermal protection, alter voltage/frequency
-  tables, force a performance governor, change ZRAM, or change HZ/scheduler policy.
+  tables, force a performance governor, change ZRAM, or change HZ/scheduler
+  policy.
 - Keep the output diagnostic and non-flashable until boot image packaging and
   device-specific boot metadata have been verified.
 
@@ -24,9 +25,14 @@ The workflow starts from `RMP6768_defconfig`, merges
 `olddefconfig`, and executes `scripts/aerix/verify-docker-config.sh`.
 
 The verifier fails the build if required namespace, cgroup, filesystem,
-seccomp, networking/NAT, or SELinux options are missing from the final config.
-This matters because Kconfig may silently resolve requested fragment options
-to disabled when dependencies are unmet.
+seccomp, networking/NAT, nftables IPv4, or SELinux options are missing from
+the final config. This matters because Kconfig may silently resolve requested
+fragment options to disabled when dependencies are unmet.
+
+The nftables additions enable the IPv4 family and the metadata, conntrack,
+NAT and masquerade expressions. They improve compatibility with nftables-based
+firewall tooling. Docker can also use the existing iptables backend, so these
+nftables options are not, by themselves, proof that Docker networking works.
 
 ## SELinux mode support
 

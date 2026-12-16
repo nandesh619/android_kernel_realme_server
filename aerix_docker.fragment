@@ -1,5 +1,5 @@
 # AERIX Docker support for Realme Pad RMP6768 / Android 13.
-# Rootful Docker is the first target. USER_NS remains disabled intentionally.
+# Enable rootful Docker plus user-namespace capability for future rootless testing.
 # Keep SELinux enabled and preserve the Balanced CPU/thermal/scheduler policy.
 
 # Namespace isolation. Mount namespaces are part of CONFIG_NAMESPACES in this tree;
@@ -9,7 +9,7 @@ CONFIG_UTS_NS=y
 CONFIG_IPC_NS=y
 CONFIG_PID_NS=y
 CONFIG_NET_NS=y
-# CONFIG_USER_NS is not set
+CONFIG_USER_NS=y
 
 # System V and POSIX IPC used by common Linux workloads
 CONFIG_SYSVIPC=y
@@ -40,7 +40,7 @@ CONFIG_DEVTMPFS=y
 CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
 
-# Bridge networking, veth pairs, conntrack and IPv4 NAT
+# Bridge networking, veth, conntrack, IPv4 NAT and nftables framework
 CONFIG_VETH=y
 CONFIG_BRIDGE=y
 CONFIG_BRIDGE_NETFILTER=y
@@ -57,6 +57,7 @@ CONFIG_IP_NF_IPTABLES=y
 CONFIG_IP_NF_FILTER=y
 CONFIG_IP_NF_NAT=y
 CONFIG_IP_NF_TARGET_MASQUERADE=y
+CONFIG_NF_TABLES=y
 
 # Preserve Android's SELinux framework and enforcing default.
 CONFIG_SECURITY=y

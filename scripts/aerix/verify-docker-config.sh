@@ -30,7 +30,7 @@ require_value() {
 }
 
 required=(
-  NAMESPACES UTS_NS IPC_NS PID_NS NET_NS
+  NAMESPACES UTS_NS IPC_NS PID_NS NET_NS USER_NS
   SYSVIPC POSIX_MQUEUE
   CGROUPS CGROUP_PIDS CGROUP_DEVICE CGROUP_CPUACCT CGROUP_SCHED
   FAIR_GROUP_SCHED CFS_BANDWIDTH CGROUP_FREEZER CPUSETS MEMCG
@@ -42,6 +42,7 @@ required=(
   NETFILTER_XT_MATCH_ADDRTYPE NETFILTER_XT_MATCH_CONNTRACK
   NETFILTER_XT_MATCH_COMMENT NETFILTER_XT_TARGET_REDIRECT
   IP_NF_IPTABLES IP_NF_FILTER IP_NF_NAT IP_NF_TARGET_MASQUERADE
+  NF_TABLES
   SECURITY SECURITY_SELINUX SECURITY_SELINUX_BOOTPARAM
 )
 for symbol in "${required[@]}"; do
@@ -54,16 +55,6 @@ require_y CPU_FREQ_DEFAULT_GOV_SCHEDUTIL
 require_y DEFAULT_CUBIC
 require_y DETECT_HUNG_TASK
 require_value SECURITY_SELINUX_BOOTPARAM_VALUE 1
-
-if grep -qx 'CONFIG_USER_NS=y' "$CONFIG_FILE"; then
-  echo "ERROR: USER_NS unexpectedly enabled; initial target is rootful Docker."
-  failed=1
-elif grep -qx '# CONFIG_USER_NS is not set' "$CONFIG_FILE"; then
-  echo "OK: USER_NS remains disabled for the rootful first-stage test."
-else
-  echo "ERROR: USER_NS has an unexpected final state."
-  failed=1
-fi
 
 if grep -qx 'CONFIG_SECURITY_SELINUX_DISABLE=y' "$CONFIG_FILE"; then
   echo "ERROR: runtime SELinux disable support must remain disabled."

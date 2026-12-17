@@ -5,10 +5,9 @@ CONFIG_DETECT_HUNG_TASK=y
 CONFIG_DEFAULT_HUNG_TASK_TIMEOUT=180
 # CONFIG_BOOTPARAM_HUNG_TASK_PANIC is not set
 
-# Keep the kernel's existing TCP congestion-control implementation.
-# Do not enable BBR: this source tree's tcp_bbr.c expects sk_pacing_shift,
-# which is absent from this tree's struct sock. Cubic remains the default.
-CONFIG_DEFAULT_CUBIC=y
+# Preserve the original RMP6768_defconfig TCP congestion-control default (BIC).
+# Do not override it with CUBIC or enable BBR; this tree's tcp_bbr.c expects
+# sk_pacing_shift, which is absent from this tree's struct sock.
 
 # Fair-queue qdiscs are independent of enabling BBR.
 CONFIG_NET_SCH_FQ=y

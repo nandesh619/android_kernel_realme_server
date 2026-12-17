@@ -32,7 +32,8 @@ done
 
 # Preserve the balanced profile's validated runtime policy.
 require_y DETECT_HUNG_TASK
-require_y DEFAULT_CUBIC
+require_y DEFAULT_BIC
+grep -qx 'CONFIG_DEFAULT_TCP_CONG="bic"' "$CONFIG_FILE"
 grep -qx 'CONFIG_HZ=300' "$CONFIG_FILE"
 grep -qx 'CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y' "$CONFIG_FILE"
 

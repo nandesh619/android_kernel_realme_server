@@ -1,0 +1,27 @@
+# AERIX Proot-first profile for Realme Pad RMP6768 / Android 13.
+# Start from the known-good ArrowOS defconfig + aerix_server.fragment.
+# Do not add Docker/container runtime requirements.
+
+# Keep the Android-compatible namespaces and syscall filtering already present.
+# Proot itself uses ptrace/syscall translation; it does not require Docker cgroups,
+# user namespaces, bridge networking, veth, or container device controllers.
+# Do not enable CONFIG_USER_NS, CONFIG_CGROUP_PIDS, CONFIG_CGROUP_DEVICE,
+# CONFIG_BLK_CGROUP, or Docker-only networking as part of this profile.
+
+# Keep storage/filesystem support useful to Homedroid and Android server workloads.
+CONFIG_EXT4_FS=y
+CONFIG_FUSE_FS=y
+CONFIG_OVERLAY_FS=y
+CONFIG_TMPFS=y
+
+# Preserve the existing Android memory/swap behavior.
+CONFIG_ZRAM=y
+CONFIG_ZSMALLOC=y
+CONFIG_PSI=y
+
+# Keep SELinux support enabled; do not add a disable override.
+CONFIG_SECURITY=y
+CONFIG_SECURITY_SELINUX=y
+# CONFIG_SECURITY_SELINUX_DISABLE is not set
+
+# No CPU governor, voltage, thermal, scheduler, PREEMPT or HZ overrides here.

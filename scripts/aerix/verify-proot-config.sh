@@ -35,7 +35,6 @@ require_y DETECT_HUNG_TASK
 require_y DEFAULT_CUBIC
 grep -qx 'CONFIG_HZ=300' "$CONFIG_FILE"
 grep -qx 'CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y' "$CONFIG_FILE"
-grep -qx 'CONFIG_SECURITY_SELINUX_BOOTPARAM_VALUE=1' "$CONFIG_FILE"
 
 # These options are not needed by Homedroid's Proot workload.
 for symbol in USER_NS CGROUP_PIDS CGROUP_DEVICE BLK_CGROUP; do

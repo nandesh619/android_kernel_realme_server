@@ -1,0 +1,41 @@
+# AERIX Linux / Droidian configuration fragment
+# Base: RMP6768_defconfig
+# Keep the original device defconfig unchanged.
+#
+# Merge with:
+#   make O=out ARCH=arm64 RMP6768_defconfig
+#   scripts/kconfig/merge_config.sh -O out out/.config arch/arm64/configs/aerix-linux.fragment
+#
+# Always inspect out/.config after merging; unmet dependencies may drop symbols.
+
+# Linux userspace / systemd
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_FHANDLE=y
+CONFIG_AUTOFS4_FS=y
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_TMPFS_XATTR=y
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_IPC_NS=y
+
+# Namespaces and container support
+CONFIG_USER_NS=y
+CONFIG_CGROUP_DEVICE=y
+CONFIG_CGROUP_PIDS=y
+CONFIG_BLK_CGROUP=y
+
+# Filesystems
+CONFIG_SQUASHFS=y
+
+# USB networking
+CONFIG_USB_CONFIGFS_ECM=y
+CONFIG_USB_CONFIGFS_NCM=y
+CONFIG_MACVLAN=y
+
+# Runtime kernel configuration inspection
+CONFIG_IKCONFIG=y
+CONFIG_IKCONFIG_PROC=y
+
+# Allow permissive SELinux boot/testing while retaining SELinux support
+CONFIG_SECURITY_SELINUX_DEVELOP=y

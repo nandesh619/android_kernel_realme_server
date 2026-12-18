@@ -1,0 +1,91 @@
+name: AERIX Linux Kernel Config and Build (Realme Pad RMP6768)
+
+on:
+  push:
+    branches:
+      - aerix-linux-config
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache flex libelf-dev libssl-dev python3 zip
+
+      - name: Fetch kernel toolchains
+        run: |
+          git clone --depth=1 https://github.com/ArrowOS-Devices/android_prebuilts_clang_host_linux-x86_clang-r437112 clang
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 los-4.9-64
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 los-4.9-32
+
+      - name: Merge and validate AERIX Linux config
+        shell: bash
+        run: |
+          set -euo pipefail
+          make O=out ARCH=arm64 RMP6768_defconfig
+          scripts/kconfig/merge_config.sh -m -O out out/.config arch/arm64/configs/aerix-linux.fragment
+          make O=out ARCH=arm64 olddefconfig
+          required=(
+            CONFIG_DEVTMPFS CONFIG_DEVTMPFS_MOUNT CONFIG_FHANDLE
+            CONFIG_AUTOFS4_FS CONFIG_TMPFS_POSIX_ACL CONFIG_TMPFS_XATTR
+            CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS
+            CONFIG_USER_NS CONFIG_CGROUP_DEVICE CONFIG_CGROUP_PIDS
+            CONFIG_BLK_CGROUP CONFIG_SQUASHFS CONFIG_USB_CONFIGFS_ECM
+            CONFIG_USB_CONFIGFS_NCM CONFIG_MACVLAN CONFIG_IKCONFIG
+            CONFIG_IKCONFIG_PROC CONFIG_SECURITY_SELINUX_DEVELOP
+          )
+          for option in "${required[@]}"; do
+            grep -qx "${option}=y" out/.config || {
+              echo "ERROR: requested option did not survive Kconfig resolution: ${option}"
+              exit 1
+            }
+          done
+          mkdir -p aerix-artifacts
+          cp out/.config aerix-artifacts/kernel.config
+          grep -E '^(CONFIG_(DEVTMPFS|DEVTMPFS_MOUNT|FHANDLE|AUTOFS4_FS|TMPFS_POSIX_ACL|TMPFS_XATTR|SYSVIPC|POSIX_MQUEUE|IPC_NS|USER_NS|CGROUP_DEVICE|CGROUP_PIDS|BLK_CGROUP|SQUASHFS|USB_CONFIGFS_ECM|USB_CONFIGFS_NCM|MACVLAN|IKCONFIG|IKCONFIG_PROC|SECURITY_SELINUX_DEVELOP)=)' out/.config > aerix-artifacts/config-summary.txt
+
+      - name: Compile kernel and device trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ARCH=arm64
+          export KBUILD_BUILD_HOST=github-actions
+          export KBUILD_BUILD_USER=aerix-linux
+          export PATH="${PWD}/clang/bin:${PWD}/los-4.9-32/bin:${PWD}/los-4.9-64/bin:${PATH}"
+          make -j2 O=out ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE="${PWD}/los-4.9-64/bin/aarch64-linux-android-" \
+            CROSS_COMPILE_ARM32="${PWD}/los-4.9-32/bin/arm-linux-androideabi-" \
+            LLVM=1 LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm \
+            STRIP=llvm-strip OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump \
+            CONFIG_NO_ERROR_ON_MISMATCH=y
+          test -s out/arch/arm64/boot/Image.gz-dtb
+          cp out/arch/arm64/boot/Image.gz-dtb aerix-artifacts/
+          cp out/arch/arm64/boot/Image.gz aerix-artifacts/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/mediatek/mt6768.dtb aerix-artifacts/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/mediatek/oppo8786*.dtb aerix-artifacts/ 2>/dev/null || true
+          cp out/System.map aerix-artifacts/ 2>/dev/null || true
+          printf 'Source branch: %s\n' "$GITHUB_REF_NAME" > aerix-artifacts/BUILD-INFO.txt
+          printf 'Commit: %s\n' "$GITHUB_SHA" >> aerix-artifacts/BUILD-INFO.txt
+          printf 'Config fragment: arch/arm64/configs/aerix-linux.fragment\n' >> aerix-artifacts/BUILD-INFO.txt
+
+      - name: Upload Linux kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AERIX-Linux-RealmePad-RMP6768
+          path: aerix-artifacts/
+          if-no-files-found: error
+          retention-days: 30

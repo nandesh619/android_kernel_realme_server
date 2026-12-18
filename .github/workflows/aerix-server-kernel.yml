@@ -1,0 +1,86 @@
+name: AERIX Server Kernel (Realme Pad RMP6768)
+
+on:
+  push:
+    branches:
+      - aerix-server-kernel
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache flex libelf-dev libssl-dev python3 zip
+
+      - name: Fetch the toolchains used by the project build script
+        run: |
+          git clone --depth=1 https://github.com/ArrowOS-Devices/android_prebuilts_clang_host_linux-x86_clang-r437112 clang
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 los-4.9-64
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 los-4.9-32
+
+      - name: Configure AERIX server features
+        shell: bash
+        run: |
+          set -euo pipefail
+          make O=out ARCH=arm64 RMP6768_defconfig
+          scripts/kconfig/merge_config.sh -m -O out out/.config aerix-server.config
+          make O=out ARCH=arm64 olddefconfig
+          required=(
+            CONFIG_USER_NS CONFIG_CGROUP_PIDS CONFIG_CGROUP_DEVICE
+            CONFIG_SYSVIPC CONFIG_IPC_NS CONFIG_PID_NS
+            CONFIG_OVERLAY_FS CONFIG_FUSE_FS
+            CONFIG_SECURITY_SELINUX CONFIG_SECURITY_SELINUX_DEVELOP
+            CONFIG_SECURITY_SELINUX_BOOTPARAM
+          )
+          for option in "${required[@]}"; do
+            grep -qx "${option}=y" out/.config || { echo "Missing required option: ${option}"; exit 1; }
+          done
+          grep -qx 'CONFIG_SECURITY_SELINUX_BOOTPARAM_VALUE=1' out/.config
+
+      - name: Compile kernel and device trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ARCH=arm64
+          export KBUILD_BUILD_HOST=github-actions
+          export KBUILD_BUILD_USER=aerix
+          export PATH="${PWD}/clang/bin:${PWD}/los-4.9-32/bin:${PWD}/los-4.9-64/bin:${PATH}"
+          make -j2 O=out ARCH=arm64 \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE="${PWD}/los-4.9-64/bin/aarch64-linux-android-" \
+            CROSS_COMPILE_ARM32="${PWD}/los-4.9-32/bin/arm-linux-androideabi-" \
+            LLVM=1 LD=ld.lld AS=llvm-as AR=llvm-ar NM=llvm-nm \
+            STRIP=llvm-strip OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump \
+            CONFIG_NO_ERROR_ON_MISMATCH=y
+          test -s out/arch/arm64/boot/Image.gz-dtb
+          mkdir -p aerix-artifacts/dtb
+          cp out/arch/arm64/boot/Image.gz-dtb aerix-artifacts/
+          cp out/arch/arm64/boot/Image.gz aerix-artifacts/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/mediatek/mt6768.dtb aerix-artifacts/dtb/
+          cp out/arch/arm64/boot/dts/mediatek/oppo8786*.dtb aerix-artifacts/dtb/
+          cp out/.config aerix-artifacts/kernel.config
+          cp out/System.map aerix-artifacts/ 2>/dev/null || true
+          printf 'Source branch: %s\n' "$GITHUB_REF_NAME" > aerix-artifacts/BUILD-INFO.txt
+          printf 'Commit: %s\n' "$GITHUB_SHA" >> aerix-artifacts/BUILD-INFO.txt
+          printf 'Device target: Realme Pad RMP6768 / MT6768\n' >> aerix-artifacts/BUILD-INFO.txt
+
+      - name: Upload compiled kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AERIX-RealmePad-RMP6768-kernel
+          path: aerix-artifacts/
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,137 @@
+name: MediaPilot Android Kernel Audit Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mediapilot-android]
+    paths:
+      - '.github/workflows/mediapilot-android-kernel.yml'
+      - 'arch/arm64/configs/RMP6768_defconfig'
+      - 'build.config.RMP6768'
+      - 'Makefile'
+      - 'arch/**'
+      - 'drivers/**'
+      - 'fs/**'
+      - 'kernel/**'
+      - 'mm/**'
+      - 'net/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout pinned source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bc bison build-essential flex git libelf-dev libssl-dev lz4 python3 rsync
+          sudo apt-get clean
+
+      - name: Fetch Android kernel toolchains
+        run: |
+          mkdir -p prebuilts-master/clang/host/linux-x86 prebuilts-master/gcc/linux-x86/aarch64 prebuilts-master/gcc/linux-x86/arm
+          git clone --depth=1 https://github.com/halogenOS/android_prebuilts_clang_host_linux-x86_clang-r487747c prebuilts-master/clang/host/linux-x86/clang-r487747
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 prebuilts-master/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 prebuilts-master/gcc/linux-x86/arm/arm-linux-androideabi-4.9
+          prebuilts-master/clang/host/linux-x86/clang-r487747/bin/clang --version
+
+      - name: Generate clean Android device defconfig
+        run: |
+          set -eu
+          make O=out ARCH=arm64 RMP6768_defconfig
+          make O=out ARCH=arm64 olddefconfig
+          cp out/.config out/mediapilot-android.config
+          cp out/.config out/arrowos-baseline.config
+
+      - name: Verify Android and MediaPilot requirements
+        run: |
+          set -eu
+          require() { grep -qx "$1" out/.config || { echo "Missing required config: $1"; exit 1; }; }
+          disabled() { grep -qx "# $1 is not set" out/.config || { echo "Unexpected enabled config: $1"; exit 1; }; }
+
+          # Android platform/security baseline
+          require 'CONFIG_ARM64=y'
+          require 'CONFIG_MACH_MT6768=y'
+          require 'CONFIG_CGROUPS=y'
+          require 'CONFIG_MEMCG=y'
+          require 'CONFIG_NAMESPACES=y'
+          require 'CONFIG_UTS_NS=y'
+          require 'CONFIG_PID_NS=y'
+          require 'CONFIG_NET_NS=y'
+          require 'CONFIG_SECCOMP=y'
+          require 'CONFIG_SECCOMP_FILTER=y'
+          require 'CONFIG_SECURITY_SELINUX=y'
+          require 'CONFIG_SECURITY_SELINUX_DEVELOP=y'
+
+          # Storage and removable USB drive path
+          require 'CONFIG_USB_STORAGE=y'
+          require 'CONFIG_USB_MTK_HDRC=y'
+          require 'CONFIG_USB_MTK_OTG=y'
+          require 'CONFIG_EXT4_FS=y'
+          require 'CONFIG_FUSE_FS=y'
+
+          # Android memory and app I/O primitives
+          require 'CONFIG_SWAP=y'
+          require 'CONFIG_ZRAM=y'
+          require 'CONFIG_ZSMALLOC=y'
+          require 'CONFIG_AIO=y'
+          require 'CONFIG_INOTIFY_USER=y'
+
+          # Do not carry Docker-only additions into the Android app profile.
+          disabled CONFIG_USER_NS
+          disabled CONFIG_IPC_NS
+          disabled CONFIG_CGROUP_PIDS
+          disabled CONFIG_CGROUP_DEVICE
+          disabled CONFIG_BLK_CGROUP
+          disabled CONFIG_SYSVIPC
+          disabled CONFIG_POSIX_MQUEUE
+
+          # Record exact configuration for review; no tuning fragment is merged.
+          grep -E '^(CONFIG_(ARM64|MACH_MT6768|CGROUPS|MEMCG|NAMESPACES|UTS_NS|PID_NS|NET_NS|SECCOMP|SECCOMP_FILTER|SECURITY_SELINUX|USB_STORAGE|USB_MTK_HDRC|USB_MTK_OTG|EXT4_FS|FUSE_FS|SWAP|ZRAM|ZSMALLOC|AIO|INOTIFY_USER)=|# CONFIG_(USER_NS|IPC_NS|CGROUP_PIDS|CGROUP_DEVICE|BLK_CGROUP|SYSVIPC|POSIX_MQUEUE) is not set)' out/.config | sort
+
+      - name: Compile Android baseline kernel
+        env:
+          ARCH: arm64
+          KBUILD_BUILD_HOST: mediapilot-ci
+          KBUILD_BUILD_USER: android
+        run: |
+          export PATH="${PWD}/prebuilts-master/clang/host/linux-x86/clang-r487747/bin:${PWD}/prebuilts-master/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin:${PWD}/prebuilts-master/gcc/linux-x86/arm/arm-linux-androideabi-4.9/bin:${PATH}"
+          export LD_LIBRARY_PATH="${PWD}/prebuilts-master/clang/host/linux-x86/clang-r487747/lib64:${LD_LIBRARY_PATH}"
+          make -j"$(nproc)" O=out ARCH=arm64 \
+            CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-android-4.9- \
+            CROSS_COMPILE_ARM32=arm-linux-androideabi-4.9- \
+            LLVM=1 LLVM_IAS=1 LD=ld.lld
+
+      - name: Package diagnostic outputs (not flashable)
+        run: |
+          set -eu
+          test -s out/arch/arm64/boot/Image
+          mkdir -p package/dts
+          cp out/arch/arm64/boot/Image package/
+          [ ! -s out/arch/arm64/boot/Image.gz ] || cp out/arch/arm64/boot/Image.gz package/
+          [ ! -s out/arch/arm64/boot/Image.gz-dtb ] || cp out/arch/arm64/boot/Image.gz-dtb package/
+          cp out/.config package/final.config
+          cp out/arrowos-baseline.config package/arrowos-baseline.config
+          cp out/System.map package/ 2>/dev/null || true
+          cp out/vmlinux package/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/mediatek/mt6768.dtb package/dts/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/mediatek/oppo8786*.dtb package/dts/ 2>/dev/null || true
+          (cd package && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+
+      - name: Upload non-flashable audit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MediaPilot-Android-Kernel-Audit-${{ github.sha }}
+          path: package/
+          if-no-files-found: error
+          retention-days: 30

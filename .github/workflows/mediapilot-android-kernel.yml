@@ -71,6 +71,10 @@ jobs:
           require 'CONFIG_SECCOMP_FILTER=y'
           require 'CONFIG_SECURITY_SELINUX=y'
           require 'CONFIG_SECURITY_SELINUX_DEVELOP=y'
+          # DEVELOP=y makes SELinux start permissive unless userspace/bootargs
+          # explicitly request enforcing. Keep SELinux enabled; do not use selinux=0.
+          disabled CONFIG_SECURITY_SELINUX_DISABLE
+          disabled CONFIG_SECURITY_SELINUX_BOOTPARAM
 
           # Storage and removable USB drive path
           require 'CONFIG_USB_STORAGE=y'
